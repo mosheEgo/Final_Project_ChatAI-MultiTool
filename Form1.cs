@@ -52,6 +52,10 @@ namespace EX_1_ChatAI_Winform
         private Gemini_SDK? _gemini;
         private OpenAI_SDK_Response? _openAi;
         private readonly DateTimeTools _dateTimeTools = new();
+        private readonly KnowledgeBase _knowledgeBase = new();
+        private readonly TextToSpeechService _ttsService = new();
+        private Label? _lblRagStatus;
+        private ToolTip? _toolChipTip;
 
         private readonly WebView2 _chatWebView = new();
         private ChatWebBridge? _chatBridge;
@@ -128,33 +132,205 @@ namespace EX_1_ChatAI_Winform
             };
 
             AddFeatureBanner();
+            AddRagToolbar();
+            WireTtsHandler();
             LoadModels();
         }
 
         private void AddFeatureBanner()
         {
+            var bannerColor = Color.FromArgb(219, 234, 254);
             var banner = new Panel
             {
-                Dock     = DockStyle.Top,
-                Height   = 36,
-                BackColor = Color.FromArgb(219, 234, 254),
-                Padding  = new Padding(0)
+                Dock      = DockStyle.Top,
+                Height    = 44,
+                BackColor = bannerColor,
+                Padding   = new Padding(0)
+            };
+
+            _toolChipTip = new ToolTip
+            {
+                AutoPopDelay = 9000,
+                InitialDelay = 450,
+                ReshowDelay  = 200,
+                ShowAlways   = true
+            };
+
+            var flp = new FlowLayoutPanel
+            {
+                AutoSize        = true,
+                AutoSizeMode    = AutoSizeMode.GrowAndShrink,
+                FlowDirection   = FlowDirection.LeftToRight,
+                WrapContents    = false,
+                BackColor       = bannerColor,
+                Padding         = new Padding(0),
+                Margin          = new Padding(0),
+                Anchor          = AnchorStyles.None
+            };
+
+            flp.Controls.Add(MakeToolChip("📅 תאריך/שעה",
+                "שאל: 'מה התאריך היום?' או 'מה השעה?'\nהמודל יאחזר את המידע לבד ויענה לך",
+                bannerColor, _toolChipTip));
+            flp.Controls.Add(MakeToolChip("🎨 יצירת תמונה",
+                "בקש: 'צייר לי...' או 'צור תמונה של...'\nהתמונה תוצג ישירות בצ'אט\nזמין רק עם מודלי OpenAI",
+                bannerColor, _toolChipTip));
+            flp.Controls.Add(MakeToolChip("🔊 השמעת קול",
+                "שלח הודעה, קבל תשובה מהמודל\nואז לחץ על 🔊 שמופיע מתחת לתשובה",
+                bannerColor, _toolChipTip));
+            flp.Controls.Add(MakeToolChip("📄 טען ושאל",
+                "לחץ 'טען מסמך' בסרגל הירוק, בחר קובץ .txt\nואז שאל שאלות על מה שכתוב בו",
+                bannerColor, _toolChipTip));
+
+            // TableLayoutPanel centers flp both horizontally and vertically
+            var tlp = new TableLayoutPanel
+            {
+                Dock        = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount    = 1,
+                BackColor   = bannerColor,
+                Padding     = new Padding(0),
+                Margin      = new Padding(0)
+            };
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            tlp.Controls.Add(flp, 0, 0);
+
+            banner.Controls.Add(tlp);
+            pnlChatContainer.Controls.Add(banner);
+            banner.SendToBack();
+        }
+
+        private static RoundedPanel MakeToolChip(string text, string tooltip, Color bannerColor, ToolTip tip)
+        {
+            var chipBack   = Color.FromArgb(255, 255, 255);
+            var chipBorder = Color.FromArgb(175, 198, 228);
+
+            var chip = new RoundedPanel
+            {
+                CornerRadius    = 11,
+                BorderThickness = 1,
+                BackColor       = chipBack,
+                BorderColor     = chipBorder,
+                AutoSize        = true,
+                AutoSizeMode    = AutoSizeMode.GrowAndShrink,
+                Padding         = new Padding(0),   // padding on Panel doesn't offset children — use Label.Padding
+                Cursor          = Cursors.Hand,
+                Margin          = new Padding(6, 2, 6, 2)
             };
 
             var lbl = new Label
             {
-                Dock      = DockStyle.Fill,
-                Text      = "✦  חדש  ·  כעת ניתן לשאול אותי מה השעה או התאריך — אענה בזמן אמת",
-                TextAlign = ContentAlignment.MiddleCenter,
+                Text      = text,
+                AutoSize  = true,
                 Font      = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-                ForeColor = Color.FromArgb(29, 78, 216),
-                BackColor = Color.Transparent,
-                RightToLeft = RightToLeft.Yes
+                ForeColor = Color.FromArgb(30, 64, 115),
+                BackColor = chipBack,
+                Padding   = new Padding(12, 5, 12, 5),  // this IS the chip's visual inset
+                Margin    = new Padding(0),
+                Cursor    = Cursors.Hand,
+                TextAlign = ContentAlignment.MiddleLeft
             };
 
-            banner.Controls.Add(lbl);
-            pnlChatContainer.Controls.Add(banner);
-            banner.SendToBack();
+            chip.Controls.Add(lbl);
+            tip.SetToolTip(chip, tooltip);
+            tip.SetToolTip(lbl, tooltip);
+            return chip;
+        }
+
+        private void AddRagToolbar()
+        {
+            var toolbar = new Panel
+            {
+                Dock      = DockStyle.Top,
+                Height    = 38,
+                BackColor = Color.FromArgb(240, 249, 240),
+                Padding   = new Padding(8, 4, 8, 4)
+            };
+
+            var btnLoad = new Button
+            {
+                Text      = "📄 טען מסמך",
+                AutoSize  = true,
+                Height    = 28,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(209, 236, 209),
+                ForeColor = Color.FromArgb(22, 80, 22),
+                Font      = new Font("Segoe UI", 9f),
+                Cursor    = Cursors.Hand,
+                Padding   = new Padding(6, 0, 6, 0)
+            };
+            btnLoad.FlatAppearance.BorderColor = Color.FromArgb(140, 180, 140);
+            btnLoad.FlatAppearance.BorderSize  = 1;
+            btnLoad.Click += async (_, _) => await LoadDocumentAsync(btnLoad);
+
+            _lblRagStatus = new Label
+            {
+                Text        = "אין מסמך טעון",
+                AutoSize    = false,
+                Dock        = DockStyle.Fill,
+                TextAlign   = ContentAlignment.MiddleRight,
+                Font        = new Font("Segoe UI", 8.5f, FontStyle.Italic),
+                ForeColor   = Color.FromArgb(80, 100, 80),
+                BackColor   = Color.Transparent,
+                RightToLeft = RightToLeft.Yes,
+                Padding     = new Padding(0, 0, 8, 0)
+            };
+
+            // RTL: button appears on left edge of the toolbar (logical end)
+            toolbar.Controls.Add(_lblRagStatus);
+            toolbar.Controls.Add(btnLoad);
+            btnLoad.Dock = DockStyle.Right;
+
+            pnlChatContainer.Controls.Add(toolbar);
+            toolbar.SendToBack();
+        }
+
+        private void WireTtsHandler()
+        {
+            // TTS requests come from JS when user clicks the 🔊 button.
+            // Wired after the bridge is available (bridge is set in constructor before this runs).
+            Load += (_, _) =>
+            {
+                if (_chatBridge != null)
+                    _chatBridge.OnTtsRequest += async text =>
+                    {
+                        try { await _ttsService.SpeakAsync(text); }
+                        catch (Exception ex)
+                        {
+                            MessageBox.Show(this, "שגיאה בהשמעה: " + ex.Message, "TTS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }
+                    };
+            };
+        }
+
+        private async Task LoadDocumentAsync(Button btnLoad)
+        {
+            using var dlg = new OpenFileDialog
+            {
+                Title  = "בחר מסמך לטעינה",
+                Filter = "קבצי טקסט (*.txt)|*.txt|כל הקבצים (*.*)|*.*"
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            btnLoad.Enabled = false;
+            if (_lblRagStatus != null) _lblRagStatus.Text = "טוען...";
+            try
+            {
+                var text = await File.ReadAllTextAsync(dlg.FileName);
+                await _knowledgeBase.AddDocumentAsync(text);
+                var fileName = Path.GetFileName(dlg.FileName);
+                if (_lblRagStatus != null)
+                    _lblRagStatus.Text = $"טעון: {fileName} ({_knowledgeBase.ChunkCount} קטעים)";
+            }
+            catch (Exception ex)
+            {
+                if (_lblRagStatus != null) _lblRagStatus.Text = "שגיאה בטעינה";
+                MessageBox.Show(this, "שגיאה בטעינת המסמך: " + ex.Message, "שגיאה", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnLoad.Enabled = true;
+            }
         }
 
         private async Task InitChatWebAsync()
@@ -605,6 +781,15 @@ namespace EX_1_ChatAI_Winform
 
             await foreach (var chunk in stream.ConfigureAwait(true))
             {
+                // Image chunks: display as a separate image bubble, don't add to text
+                if (chunk.StartsWith(OpenAI_SDK_Response.ImageMarker))
+                {
+                    var b64 = chunk[OpenAI_SDK_Response.ImageMarker.Length..];
+                    var imgId = Guid.NewGuid().ToString("n");
+                    _chatBridge?.AppendAiImage(imgId, "data:image/png;base64," + b64);
+                    continue;
+                }
+
                 sb.Append(chunk);
 
                 var now = DateTime.UtcNow;
@@ -617,12 +802,17 @@ namespace EX_1_ChatAI_Winform
                 }
             }
 
-            _chatBridge?.SetAiText(aiMessageId, sb.ToString(), false);
+            var finalText = sb.ToString();
+            _chatBridge?.SetAiText(aiMessageId, string.IsNullOrWhiteSpace(finalText) ? "✓" : finalText, false);
         }
 
         private IAsyncEnumerable<string> GetOpenAiStream(ModelChoice model, string systemPrompt, string userText)
         {
-            _openAi ??= new OpenAI_SDK_Response(model.ModelId, string.IsNullOrWhiteSpace(systemPrompt) ? null : systemPrompt, _dateTimeTools);
+            _openAi ??= new OpenAI_SDK_Response(
+                model.ModelId,
+                string.IsNullOrWhiteSpace(systemPrompt) ? null : systemPrompt,
+                _dateTimeTools,
+                _knowledgeBase);
             return _openAi.CallStream(userText);
         }
 

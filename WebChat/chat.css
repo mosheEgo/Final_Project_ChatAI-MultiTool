@@ -67,7 +67,7 @@ html, body {
   background: var(--user);
   margin-inline-end: 8px;
   margin-inline-start: 36px;
-  /* Left column: tail points left → bottom-left corner is the “nib” */
+  /* Left column: tail points left → bottom-left corner is the "nib" */
   border-radius: var(--radius) var(--radius) var(--radius) var(--tail-corner);
 }
 
@@ -75,7 +75,7 @@ html, body {
   background: var(--ai);
   margin-inline-start: 8px;
   margin-inline-end: 36px;
-  /* Right column: tail points right → bottom-right corner is the “nib” */
+  /* Right column: tail points right → bottom-right corner is the "nib" */
   border-radius: var(--radius) var(--radius) var(--tail-corner) var(--radius);
 }
 
@@ -92,6 +92,48 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 5px;
+}
+
+/* Text content span inside AI bubbles */
+.bubble-text {
+  display: block;
+}
+
+/* TTS play button */
+.tts-btn {
+  display: block;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border: 1px solid #a8b8cc;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.75;
+  transition: opacity 0.15s, background 0.15s;
+  width: fit-content;
+}
+
+.tts-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.tts-btn:active {
+  opacity: 0.6;
+}
+
+/* Image bubble */
+.bubble.img-bubble {
+  padding: 6px;
+  background: var(--ai);
+}
+
+.bubble.img-bubble img {
+  display: block;
+  max-width: 100%;
+  border-radius: 12px;
 }
 
 .dot {
